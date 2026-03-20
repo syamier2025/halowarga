@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Syamier Photobooth</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lora:wght@400;500;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root{
+      --bg:#a79f9a;
+      --card:#dedcdc;
+      --card-soft:#ece9e8;
+      --input:#b9b3b0;
+      --line:#c4bcba;
+      --text:#111;
+      --black:#000;
+      --white:#fff;
+      --shadow:0 16px 40px rgba(0,0,0,.14);
+      --pill:999px;
+      --radius-xl:42px;
+      --radius-lg:30px;
+      --stage-w:1600;
+      --stage-h:900;
+    }
+
+    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+    html,body{margin:0;width:100%;height:100%;font-family:'Lora',serif;background:var(--bg);color:var(--text);overflow:hidden}
+    button,input{font-family:'Lora',serif}
+
+    .viewport{
+      position:fixed; inset:0; overflow:hidden; background:var(--bg);
+    }
+
+    .stage-wrap{
+      position:absolute; inset:0; display:grid; place-items:center;
+    }
+
+    .stage{
+      width:calc(var(--stage-w) * 1px);
+      height:calc(var(--stage-h) * 1px);
+      transform-origin:center center;
+      position:relative;
+      background:var(--bg);
+      overflow:hidden;
+    }
+
+    .screen{display:none; position:absolute; inset:0; padding:22px 26px 26px;}
+    .screen.active{display:block}
+
+    .title{
+      text-align:center; font-size:74px; line-height:1; font-weight:700; margin:8px 0 14px;
+    }
+    .subtitle,.page-label{
+      text-align:center; font-size:42px; line-height:1.15; font-weight:400; margin:0 0 18px;
+    }
+    .page-label.small{font-size:34px}
+
+    .btn{
+      border:4px solid #a19791; background:#f4f4f4; color:#111; border-radius:999px;
+      font-weight:700; cursor:pointer; transition:transform .15s ease, box-shadow .15s ease;
+      box-shadow:none;
+    }
+    .btn:hover{transform:translateY(-1px)}
+    .btn:disabled{opacity:.5; cursor:not-allowed; transform:none}
+
+    .back-btn{
+      position:absolute; left:38px; top:36px; width:138px; height:58px; font-size:24px; z-index:12;
+    }
+
+    .profile-pill{
+      position:absolute; right:0; top:26px; width:310px; height:90px; border-radius:999px 0 0 999px;
+      background:#ddd9d8; display:flex; align-items:center; gap:18px; padding:0 24px 0 32px;
+    }
+    .avatar{width:64px; height:64px; border-radius:50%; background:#000; position:relative; flex:0 0 auto}
+    .avatar:before{content:''; position:absolute; left:50%; top:16px; width:22px; height:22px; border-radius:50%; background:#fff; transform:translateX(-50%)}
+    .avatar:after{content:''; position:absolute; left:50%; bottom:7px; width:40px; height:22px; border-radius:22px 22px 8px 8px; background:#fff; transform:translateX(-50%)}
+    .logout-label{font-size:28px; font-weight:700; user-select:none; cursor:pointer}
+
+    .login-shell{height:100%; display:grid; place-items:center; padding-top:30px}
+    .login-card{
+      width:712px; min-height:530px; border-radius:42px; background:var(--card); padding:30px 52px 44px;
+      box-shadow:none;
+    }
+    .login-avatar{
+      width:112px; height:112px; border-radius:50%; margin:0 auto 16px; background:#b8b1ae; position:relative;
+    }
+    .login-avatar:before{content:''; position:absolute; left:50%; top:22px; width:28px; height:28px; border-radius:50%; background:#f4f4f4; transform:translateX(-50%)}
+    .login-avatar:after{content:''; position:absolute; left:50%; bottom:16px; width:52px; height:30px; border-radius:30px 30px 12px 12px; background:#f4f4f4; transform:translateX(-50%)}
+    .field-label{font-size:34px; font-weight:700; margin:12px 0 10px}
+    .field{
+      width:100%; height:72px; border:none; outline:none; border-radius:999px; background:var(--input); color:#4a4440;
+      font-size:28px; padding:0 28px; margin-bottom:18px;
+    }
+    .field::placeholder{color:#8e8782}
+    .login-btn{display:block; width:284px; height:76px; font-size:32px; margin:18px auto 0}
+    .error-msg{height:26px; text-align:center; color:#7d1f1f; font-size:18px; margin-top:10px}
+
+    .mode-grid,.control-grid{
+      width:1060px; margin:100px auto 0; display:grid; grid-template-columns:repeat(2,1fr); gap:72px;
+    }
+    .mode-card,.control-card{
+      height:390px; border-radius:36px; background:var(--card); display:grid; place-items:center;
+      text-align:center; font-size:56px; font-weight:700; line-height:1.16; cursor:pointer;
+    }
+
+    .activity-card{
+      width:1400px; height:640px; margin:38px auto 0; background:var(--card-soft); border-radius:42px; padding:30px 56px;
+    }
+    .activity-list{display:flex; flex-direction:column; gap:0; height:100%; overflow:auto; padding-right:8px}
+    .activity-row{
+      min-height:92px; border-bottom:1px solid var(--line); display:grid; grid-template-columns:1fr 200px; align-items:center; gap:18px;
+    }
+    .activity-meta{font-size:26px; line-height:1.25; padding-right:12px}
+    .logout-device-btn{width:172px; height:50px; font-size:17px; justify-self:end}
+
+    .archive-print{
+      position:absolute; left:0; top:140px; width:238px; height:74px; border:none; border-radius:0 999px 999px 0;
+      background:#ece9e8; display:flex; align-items:center; gap:14px; padding:0 18px; font-size:24px; font-weight:700; cursor:pointer;
+    }
+    .archive-print svg{width:42px; height:42px}
+    .archive-card{
+      width:1420px; height:620px; margin:34px auto 0; background:var(--card-soft); border-radius:42px; position:relative; padding:28px 30px 84px;
+    }
+    .archive-preview{height:100%; display:grid; place-items:center; text-align:center}
+    .archive-preview img{max-width:100%; max-height:100%; object-fit:contain; border-radius:16px; box-shadow:var(--shadow); background:#fff}
+    .empty-state{font-size:24px; color:#494240}
+    .archive-left{position:absolute; left:38px; bottom:28px; width:164px; height:54px; font-size:22px}
+    .archive-right{position:absolute; right:38px; bottom:28px; display:flex; gap:14px}
+    .archive-right .btn{width:156px; height:54px; font-size:22px}
+
+    .template-grid{
+      width:860px; margin:6px auto 0; display:grid; grid-template-columns:260px 430px; justify-content:center; gap:88px; align-items:end;
+    }
+    .template-stack{display:flex; flex-direction:column; align-items:center; gap:18px}
+    .template-btn{width:264px; height:64px; font-size:28px}
+    .template-art{background:#000; color:#fff; position:relative; overflow:hidden; box-shadow:0 18px 22px rgba(0,0,0,.24)}
+    .template-three{width:180px; height:560px}
+    .template-one{width:360px; height:560px}
+    .brand-top,.brand-bottom{position:absolute; left:0; width:100%; text-align:center; font-weight:700; color:#fff}
+    .brand-top{top:12px; font-size:22px}
+    .brand-bottom{bottom:16px; font-size:22px}
+    .one-frame{position:absolute; left:38px; right:38px; top:40px; bottom:40px; border-radius:28px; background:#ececec; display:grid; place-items:center; color:#111; font-size:68px}
+    .three-frame{position:absolute; left:14px; right:14px; height:132px; border-radius:22px; background:#ececec; display:grid; place-items:center; color:#111; font-size:34px}
+    .three-frame.f1{top:38px}.three-frame.f2{top:205px}.three-frame.f3{top:372px}
+    .barcode-v{position:absolute; width:18px; background:repeating-linear-gradient(to bottom,#fff 0 6px,transparent 6px 12px)}
+    .template-one .barcode-v.r{right:0; top:84px; height:180px}
+    .template-one .barcode-v.l{left:0; bottom:102px; height:180px}
+    .template-three .barcode-v.r{right:0; top:82px; height:124px}
+    .template-three .barcode-v.l{left:0; top:304px; height:124px}
+
+    .camera-layout{
+      width:1490px; margin:12px auto 0; display:grid; grid-template-columns:1060px 1fr; gap:62px; align-items:center;
+    }
+    .camera-box{
+      width:1060px; height:620px; border:2px solid #1b1b1b; border-radius:28px; background:#efefef; position:relative; overflow:hidden;
+      display:grid; place-items:center;
+    }
+    .camera-placeholder{font-size:64px; color:#3f3b3a}
+    video,.final-preview{width:100%; height:100%; object-fit:cover; display:block; background:#efefef}
+    .camera-note{
+      position:absolute; left:16px; top:16px; padding:10px 14px; background:rgba(0,0,0,.38); color:#fff; border-radius:999px; font-size:16px; z-index:6;
+    }
+    .camera-side{display:flex; flex-direction:column; align-items:center; gap:26px}
+    .side-btn{width:320px; height:92px; font-size:30px}
+    .hope-text{font-size:20px}
+    .overlay-center,.overlay-bottom{position:absolute; inset:0; display:flex; justify-content:center; pointer-events:none; color:#fff; text-shadow:0 4px 12px rgba(0,0,0,.6)}
+    .overlay-center{align-items:center; font-size:180px; font-weight:700; background:rgba(0,0,0,.12)}
+    .overlay-bottom{align-items:flex-end; padding-bottom:24px; font-size:24px}
+    .hidden{display:none !important}
+
+    .orientation-lock{
+      position:fixed; inset:0; background:rgba(0,0,0,.68); display:none; z-index:9999; align-items:center; justify-content:center; text-align:center; padding:24px;
+    }
+    .orientation-card{
+      width:min(520px,90vw); background:#f2f2f2; color:#111; border-radius:28px; padding:28px;
+    }
+    .orientation-card h2{margin:0 0 10px; font-size:30px}
+    .orientation-card p{margin:0; font-size:18px; line-height:1.5}
+
+    @media (orientation:portrait){
+      .orientation-lock{display:flex}
+    }
+  </style>
+</head>
+<body>
+  <div class="viewport">
+    <div class="stage-wrap">
+      <div class="stage" id="stage">
+
+        <section class="screen active" id="screen-login">
+          <div class="title">Syamier Photobooth</div>
+          <div class="login-shell">
+            <div class="login-card">
+              <div class="login-avatar" aria-hidden="true"></div>
+              <label class="field-label" for="email">Email</label>
+              <input class="field" id="email" type="email" autocomplete="username" placeholder="username@gmail.com">
+              <label class="field-label" for="password">Password</label>
+              <input class="field" id="password" type="password" autocomplete="current-password" placeholder="Terdiri dari 6 huruf/angka">
+              <button class="btn login-btn" id="login-btn">Login</button>
+              <div class="error-msg" id="login-error"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="screen" id="screen-home">
+          <div class="title">Syamier Photobooth</div>
+          <div class="subtitle">Choose the mode for your devices</div>
+          <div class="profile-pill"><div class="avatar" aria-hidden="true"></div></div>
+          <div class="mode-grid">
+            <div class="mode-card" id="goto-ui">User<br>Interface</div>
+            <div class="mode-card" id="goto-control">Control<br>System</div>
+          </div>
+        </section>
+
+        <section class="screen" id="screen-control">
+          <div class="title">Syamier Photobooth</div>
+          <div class="profile-pill"><div class="avatar" aria-hidden="true"></div><div class="logout-label" id="logout-control">log out</div></div>
+          <div class="control-grid">
+            <div class="control-card" id="open-archive">Archive</div>
+            <div class="control-card" id="open-activity">login Activity</div>
+          </div>
+        </section>
+
+        <section class="screen" id="screen-activity">
+          <button class="btn back-btn" id="back-from-activity">Back</button>
+          <div class="title">Syamier Photobooth</div>
+          <div class="page-label small">login activity</div>
+          <div class="activity-card"><div class="activity-list" id="activity-list"></div></div>
+        </section>
+
+        <section class="screen" id="screen-archive">
+          <button class="archive-print" id="print-archive">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 9V3h12v6" stroke="#111" stroke-width="1.8"/><rect x="4" y="9" width="16" height="8" rx="2" stroke="#111" stroke-width="1.8"/><rect x="7" y="14" width="10" height="7" rx="1" stroke="#111" stroke-width="1.8"/><circle cx="17" cy="12" r="1" fill="#111"/></svg>
+            <span>Print</span>
+          </button>
+          <button class="btn back-btn" id="back-from-archive">Back</button>
+          <div class="title">Syamier Photobooth</div>
+          <div class="page-label small">Archive</div>
+          <div class="archive-card">
+            <div class="archive-preview" id="archive-preview"></div>
+            <button class="btn archive-left" id="archive-prev">Back</button>
+            <div class="archive-right">
+              <button class="btn" id="archive-delete">Delete</button>
+              <button class="btn" id="archive-next">Next</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="screen" id="screen-template">
+          <button class="btn back-btn hidden" id="back-from-template">Back</button>
+          <div class="title">Syamier Photobooth</div>
+          <div class="subtitle">Choose the template</div>
+          <div class="template-grid">
+            <div class="template-stack">
+              <div class="template-art template-three">
+                <div class="three-frame f1">Img</div>
+                <div class="three-frame f2">Img</div>
+                <div class="three-frame f3">Img</div>
+                <div class="barcode-v r"></div><div class="barcode-v l"></div>
+                <div class="brand-bottom">Syamierbooth</div>
+              </div>
+              <button class="btn template-btn" data-template="3">3 photo</button>
+            </div>
+            <div class="template-stack">
+              <div class="template-art template-one">
+                <div class="brand-top">Syamierbooth</div>
+                <div class="one-frame">Img</div>
+                <div class="barcode-v r"></div><div class="barcode-v l"></div>
+              </div>
+              <button class="btn template-btn" data-template="1">1 photo</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="screen" id="screen-camera">
+          <button class="btn back-btn" id="back-from-camera">Back</button>
+          <div class="title">Syamier Photobooth</div>
+          <div class="camera-layout">
+            <div class="camera-box">
+              <div class="camera-note hidden" id="camera-note"></div>
+              <div class="camera-placeholder" id="camera-placeholder">Video</div>
+              <video id="video" autoplay playsinline muted class="hidden"></video>
+              <img class="final-preview hidden" id="final-preview" alt="Final result">
+              <div class="overlay-center hidden" id="countdown"></div>
+              <div class="overlay-bottom hidden" id="status-overlay"></div>
+            </div>
+            <div class="camera-side">
+              <button class="btn side-btn" id="start-btn">Start</button>
+              <button class="btn side-btn" id="download-btn" disabled>Download</button>
+              <div class="hope-text">hope you like it!</div>
+            </div>
+          </div>
+          <canvas id="capture-canvas" class="hidden"></canvas>
+          <canvas id="work-canvas" class="hidden"></canvas>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div class="orientation-lock">
+    <div class="orientation-card">
+      <h2>Gunakan mode landscape</h2>
+      <p>Tampilan photobooth ini dikunci ke komposisi landscape agar ukuran, proporsi, dan posisi elemen tetap stabil seperti mockup di berbagai device.</p>
+    </div>
+  </div>
+
+  <script>
+    const APP_CONFIG = {
+      SUPABASE_URL: 'ISI_SUPABASE_URL',
+      SUPABASE_ANON_KEY: 'ISI_SUPABASE_ANON_KEY',
+      VALID_EMAIL: 'syamier2025@gmail.com',
+      VALID_PASSWORD: 'TasyaSamyRahat25',
+      APP_NAME: 'Syamier Photobooth',
+      GEOLOOKUP: true
+    };
+
+    (() => {
+      const STORAGE = {
+        auth: 'syamier_auth',
+        deviceId: 'syamier_device_id',
+        sessionId: 'syamier_current_session_id',
+        selectedTemplate: 'syamier_selected_template',
+        pendingFinal: 'syamier_pending_final',
+        sessions: 'syamier_local_device_sessions',
+        archives: 'syamier_local_archives'
+      };
+
+      const screens = {
+        login: document.getElementById('screen-login'),
+        home: document.getElementById('screen-home'),
+        control: document.getElementById('screen-control'),
+        activity: document.getElementById('screen-activity'),
+        archive: document.getElementById('screen-archive'),
+        template: document.getElementById('screen-template'),
+        camera: document.getElementById('screen-camera')
+      };
+
+      const el = {
+        stage: document.getElementById('stage'),
+        email: document.getElementById('email'),
+        password: document.getElementById('password'),
+        loginBtn: document.getElementById('login-btn'),
+        loginError: document.getElementById('login-error'),
+        gotoUI: document.getElementById('goto-ui'),
+        gotoControl: document.getElementById('goto-control'),
+        logoutControl: document.getElementById('logout-control'),
+        openArchive: document.getElementById('open-archive'),
+        openActivity: document.getElementById('open-activity'),
+        backFromActivity: document.getElementById('back-from-activity'),
+        backFromArchive: document.getElementById('back-from-archive'),
+        backFromTemplate: document.getElementById('back-from-template'),
+        activityList: document.getElementById('activity-list'),
+        archivePreview: document.getElementById('archive-preview'),
+        archivePrev: document.getElementById('archive-prev'),
+        archiveDelete: document.getElementById('archive-delete'),
+        archiveNext: document.getElementById('archive-next'),
+        printArchive: document.getElementById('print-archive'),
+        templateButtons: [...document.querySelectorAll('.template-btn')],
+        backFromCamera: document.getElementById('back-from-camera'),
+        cameraNote: document.getElementById('camera-note'),
+        cameraPlaceholder: document.getElementById('camera-placeholder'),
+        video: document.getElementById('video'),
+        finalPreview: document.getElementById('final-preview'),
+        countdown: document.getElementById('countdown'),
+        statusOverlay: document.getElementById('status-overlay'),
+        captureCanvas: document.getElementById('capture-canvas'),
+        workCanvas: document.getElementById('work-canvas'),
+        startBtn: document.getElementById('start-btn'),
+        downloadBtn: document.getElementById('download-btn')
+      };
+
+      let archiveIndex = 0;
+      let currentStream = null;
+      let isCapturing = false;
+      let cameraReady = false;
+      let finalResult = null;
+      let supabase = null;
+      let supabaseEnabled = false;
+      let sessionChannel = null;
+      let archiveChannel = null;
+
+      function fitStage(){
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const scale = Math.min(vw / 1600, vh / 900);
+        el.stage.style.transform = `scale(${scale})`;
+      }
+      fitStage();
+      window.addEventListener('resize', fitStage);
+
+      function uid(prefix='id'){
+        return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2,9)}`;
+      }
+      function wait(ms){ return new Promise(r => setTimeout(r, ms)); }
+      function json(v, fallback){ try{return v ? JSON.parse(v) : fallback;} catch{return fallback;} }
+      function localGet(key, fallback){ return json(localStorage.getItem(key), fallback); }
+      function localSet(key, value){ localStorage.setItem(key, JSON.stringify(value)); }
+      function setAuth(v){ localStorage.setItem(STORAGE.auth, v ? 'true' : 'false'); }
+      function isAuth(){ return localStorage.getItem(STORAGE.auth) === 'true' && !!sessionStorage.getItem(STORAGE.sessionId); }
+      function getSessionId(){ return sessionStorage.getItem(STORAGE.sessionId); }
+      function setSessionId(id){ sessionStorage.setItem(STORAGE.sessionId, id); }
+      function clearSessionId(){ sessionStorage.removeItem(STORAGE.sessionId); }
+      function getDeviceId(){
+        let id = localStorage.getItem(STORAGE.deviceId);
+        if(!id){ id = uid('device'); localStorage.setItem(STORAGE.deviceId, id); }
+        return id;
+      }
+
+      function detectDeviceType(){
+        const ua = navigator.userAgent || '';
+        if(/iPhone/i.test(ua)) return 'iPhone';
+        if(/iPad/i.test(ua)) return 'iPad';
+        if(/Android/i.test(ua) && /Mobile/i.test(ua)) return 'Android Phone';
+        if(/Android/i.test(ua)) return 'Android Tablet';
+        if(/Macintosh|Mac OS X/i.test(ua)) return 'MacBook / Mac';
+        if(/Windows/i.test(ua)) return 'Windows PC / Laptop';
+        return 'Browser Device';
+      }
+
+      function formatWIB(dateValue = Date.now()){
+        return new Date(dateValue).toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit', second:'2-digit', timeZone:'Asia/Jakarta'}) + ' WIB';
+      }
+
+      async function initSupabase(){
+        const validUrl = APP_CONFIG.SUPABASE_URL && !APP_CONFIG.SUPABASE_URL.includes('ISI_SUPABASE_URL');
+        const validKey = APP_CONFIG.SUPABASE_ANON_KEY && !APP_CONFIG.SUPABASE_ANON_KEY.includes('ISI_SUPABASE_ANON_KEY');
+        if(!(validUrl && validKey) || !window.supabase) return;
+        try{
+          supabase = window.supabase.createClient(APP_CONFIG.SUPABASE_URL, APP_CONFIG.SUPABASE_ANON_KEY);
+          const probe = await supabase.from('device_sessions').select('id', {count:'exact', head:true});
+          if(probe.error) throw probe.error;
+          supabaseEnabled = true;
+          subscribeRealtime();
+        }catch(err){
+          console.warn('Supabase tidak aktif, fallback ke localStorage.', err);
+          supabaseEnabled = false;
+          supabase = null;
+        }
+      }
+
+      function subscribeRealtime(){
+        if(!supabaseEnabled || !supabase) return;
+        if(sessionChannel) supabase.removeChannel(sessionChannel);
+        if(archiveChannel) supabase.removeChannel(archiveChannel);
+
+        sessionChannel = supabase.channel('device_sessions_live')
+          .on('postgres_changes', {event:'*', schema:'public', table:'device_sessions'}, () => {
+            if(screens.activity.classList.contains('active')) renderActivity();
+            verifySessionAlive();
+          })
+          .subscribe();
+
+        archiveChannel = supabase.channel('archives_live')
+          .on('postgres_changes', {event:'*', schema:'public', table:'archives'}, () => {
+            if(screens.archive.classList.contains('active')) renderArchive();
+          })
+          .subscribe();
+      }
+
+      async function getGeoLocationLabel(){
+        if(!APP_CONFIG.GEOLOOKUP || !navigator.geolocation) return null;
+        return new Promise(resolve => {
+          navigator.geolocation.getCurrentPosition(async pos => {
+            try{
+              const lat = pos.coords.latitude;
+              const lon = pos.coords.longitude;
+              const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}`);
+              const data = await res.json();
+              const a = data.address || {};
+              const label = [a.city || a.town || a.village || a.county, a.state, a.country].filter(Boolean).join(', ');
+              resolve(label || `${lat.toFixed(4)}, ${lon.toFixed(4)}`);
+            }catch{ resolve(null); }
+          }, () => resolve(null), {enableHighAccuracy:true, timeout:5000, maximumAge:60000});
+        });
+      }
+
+      async function getIPLocationLabel(){
+        const urls = ['https://ipapi.co/json/','https://ipwho.is/'];
+        for(const url of urls){
+          try{
+            const res = await fetch(url);
+            const data = await res.json();
+            const city = data.city || data.city_name;
+            const region = data.region || data.region_name;
+            const country = data.country_name || data.country;
+            const label = [city, region, country].filter(Boolean).join(', ');
+            if(label) return label;
+          }catch{}
+        }
+        return 'Lokasi tidak tersedia';
+      }
+
+      async function resolveLocation(){
+        const geo = await getGeoLocationLabel();
+        return geo || await getIPLocationLabel();
+      }
+
+      async function getSessions(){
+        if(supabaseEnabled && supabase){
+          const {data, error} = await supabase.from('device_sessions').select('*').order('created_at', {ascending:false});
+          if(!error) return data || [];
+        }
+        return localGet(STORAGE.sessions, []);
+      }
+
+      async function setSessionsLocal(items){ localSet(STORAGE.sessions, items); }
+
+      async function getArchives(){
+        if(supabaseEnabled && supabase){
+          const {data, error} = await supabase.from('archives').select('*').order('created_at', {ascending:false});
+          if(!error) return data || [];
+        }
+        return localGet(STORAGE.archives, []);
+      }
+
+      async function setArchivesLocal(items){ localSet(STORAGE.archives, items); }
+
+      function showScreen(name){
+        Object.values(screens).forEach(s => s.classList.remove('active'));
+        screens[name].classList.add('active');
+        if(name !== 'camera') stopCamera();
+      }
+
+      async function createSessionRecord(){
+        const record = {
+          session_id: uid('session'),
+          device_id: getDeviceId(),
+          device_type: detectDeviceType(),
+          login_time: formatWIB(),
+          place_login: await resolveLocation(),
+          active: true,
+          created_at: new Date().toISOString(),
+          app_scope: 'syamier_photobooth'
+        };
+
+        if(supabaseEnabled && supabase){
+          const {error} = await supabase.from('device_sessions').insert(record);
+          if(error) throw error;
+        }else{
+          const items = await getSessions();
+          items.unshift(record);
+          await setSessionsLocal(items);
+        }
+
+        setAuth(true);
+        setSessionId(record.session_id);
+      }
+
+      async function markSessionInactive(targetSessionId){
+        if(!targetSessionId) return;
+        if(supabaseEnabled && supabase){
+          await supabase.from('device_sessions').update({active:false}).eq('session_id', targetSessionId);
+          return;
+        }
+        const items = await getSessions();
+        const updated = items.map(item => item.session_id === targetSessionId ? {...item, active:false} : item);
+        await setSessionsLocal(updated);
+      }
+
+      async function verifySessionAlive(){
+        const sid = getSessionId();
+        if(!sid) return;
+        const items = await getSessions();
+        const current = items.find(item => item.session_id === sid);
+        if(!current || current.active === false){
+          await logoutCurrentDevice(false);
+          alert('Sesi perangkat ini telah dihentikan dari control system.');
+        }
+      }
+
+      async function logoutCurrentDevice(updateRemote = true){
+        if(updateRemote) await markSessionInactive(getSessionId());
+        setAuth(false);
+        clearSessionId();
+        localStorage.removeItem(STORAGE.selectedTemplate);
+        sessionStorage.removeItem(STORAGE.pendingFinal);
+        finalResult = null;
+        showScreen('login');
+      }
+
+      async function renderActivity(){
+        const items = (await getSessions()).filter(item => item.active !== false);
+        el.activityList.innerHTML = '';
+        if(!items.length){
+          el.activityList.innerHTML = '<div class="empty-state">Belum ada perangkat aktif.</div>';
+          return;
+        }
+        items.forEach(item => {
+          const row = document.createElement('div'); row.className = 'activity-row';
+          const meta = document.createElement('div'); meta.className = 'activity-meta';
+          meta.textContent = `${item.device_type}, ${item.login_time}, ${item.place_login || 'Lokasi tidak tersedia'}`;
+          const btn = document.createElement('button'); btn.className = 'btn logout-device-btn'; btn.textContent = 'Logout Device';
+          btn.addEventListener('click', async () => {
+            await markSessionInactive(item.session_id);
+            await renderActivity();
+            await verifySessionAlive();
+          });
+          row.append(meta, btn);
+          el.activityList.appendChild(row);
+        });
+      }
+
+      async function renderArchive(){
+        const items = await getArchives();
+        el.archivePreview.innerHTML = '';
+        if(!items.length){
+          archiveIndex = 0;
+          el.archivePreview.innerHTML = '<div class="empty-state">Belum ada hasil photobooth yang tersimpan.</div>';
+          return;
+        }
+        if(archiveIndex < 0) archiveIndex = 0;
+        if(archiveIndex > items.length - 1) archiveIndex = items.length - 1;
+        const current = items[archiveIndex];
+        const img = document.createElement('img');
+        img.src = current.preview_data_url || current.previewDataUrl;
+        img.alt = 'Archive item';
+        el.archivePreview.appendChild(img);
+      }
+
+      async function archiveChange(offset){
+        const items = await getArchives();
+        if(!items.length) return;
+        archiveIndex += offset;
+        if(archiveIndex < 0) archiveIndex = items.length - 1;
+        if(archiveIndex > items.length - 1) archiveIndex = 0;
+        await renderArchive();
+      }
+
+      async function deleteArchive(){
+        const items = await getArchives();
+        if(!items.length){ alert('Archive masih kosong.'); return; }
+        const current = items[archiveIndex];
+        if(!confirm('Hapus photo ini dari archive?')) return;
+        if(supabaseEnabled && supabase){
+          await supabase.from('archives').delete().eq('id', current.id);
+        }else{
+          const updated = items.filter(item => item.id !== current.id);
+          await setArchivesLocal(updated);
+        }
+        const latest = await getArchives();
+        if(archiveIndex >= latest.length) archiveIndex = Math.max(0, latest.length - 1);
+        await renderArchive();
+      }
+
+      function resetCameraView(){
+        cameraReady = false;
+        finalResult = null;
+        el.downloadBtn.disabled = true;
+        el.finalPreview.classList.add('hidden');
+        el.finalPreview.src = '';
+        el.video.classList.add('hidden');
+        el.cameraPlaceholder.classList.remove('hidden');
+        el.cameraPlaceholder.textContent = 'Video';
+        el.cameraNote.classList.add('hidden');
+        sessionStorage.removeItem(STORAGE.pendingFinal);
+      }
+
+      async function startCamera(){
+        stopCamera();
+        resetCameraView();
+        try{
+          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode:'user', width:{ideal:1280}, height:{ideal:720} }, audio:false });
+          currentStream = stream;
+          el.video.srcObject = stream;
+          await new Promise(resolve => { el.video.onloadedmetadata = resolve; });
+          await el.video.play();
+          el.video.classList.remove('hidden');
+          el.cameraPlaceholder.classList.add('hidden');
+          cameraReady = true;
+        }catch{
+          el.cameraPlaceholder.textContent = 'Kamera tidak tersedia';
+          el.cameraNote.textContent = 'Izinkan akses kamera di browser untuk menggunakan photobooth.';
+          el.cameraNote.classList.remove('hidden');
+        }
+      }
+
+      function stopCamera(){
+        if(currentStream){ currentStream.getTracks().forEach(t => t.stop()); currentStream = null; }
+      }
+
+      function playTone(duration=90, frequency=880, volume=.12){
+        try{
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine'; osc.frequency.value = frequency; gain.gain.value = volume;
+          osc.connect(gain); gain.connect(ctx.destination); osc.start();
+          setTimeout(() => { osc.stop(); ctx.close(); }, duration);
+        }catch{}
+      }
+      function playShutter(){ playTone(120, 1200, .16); setTimeout(() => playTone(80, 900, .11), 60); }
+
+      async function runCountdown(seconds, label){
+        el.countdown.classList.remove('hidden');
+        el.statusOverlay.classList.remove('hidden');
+        el.statusOverlay.textContent = label;
+        for(let i=seconds;i>=1;i--){
+          el.countdown.textContent = i;
+          playTone(100, 660 + (seconds - i) * 100, .12);
+          await wait(1000);
+        }
+        el.countdown.textContent = '📸';
+        playShutter();
+        await wait(350);
+        el.countdown.classList.add('hidden');
+        el.statusOverlay.classList.add('hidden');
+      }
+
+      function captureFrame(){
+        if(!cameraReady || !el.video.videoWidth) throw new Error('Camera not ready');
+        const canvas = el.captureCanvas;
+        const ctx = canvas.getContext('2d');
+        canvas.width = el.video.videoWidth;
+        canvas.height = el.video.videoHeight;
+        ctx.save();
+        ctx.scale(-1,1);
+        ctx.drawImage(el.video, -canvas.width, 0, canvas.width, canvas.height);
+        ctx.restore();
+        return canvas.toDataURL('image/png');
+      }
+
+      function roundedRectPath(ctx, x, y, w, h, r){
+        ctx.beginPath();
+        ctx.moveTo(x+r, y);
+        ctx.arcTo(x+w, y, x+w, y+h, r);
+        ctx.arcTo(x+w, y+h, x, y+h, r);
+        ctx.arcTo(x, y+h, x, y, r);
+        ctx.arcTo(x, y, x+w, y, r);
+        ctx.closePath();
+      }
+      function drawBarcode(ctx, x, y, w, h){
+        ctx.save(); ctx.fillStyle = '#fff';
+        for(let yy = y; yy < y+h; yy += 12){ ctx.fillRect(x, yy, w, 6); }
+        ctx.restore();
+      }
+      function drawRoundedImage(ctx, img, x, y, w, h, r){
+        ctx.save(); roundedRectPath(ctx, x, y, w, h, r); ctx.clip();
+        const ir = img.width / img.height; const fr = w / h;
+        let dw, dh, dx, dy;
+        if(ir > fr){ dh = h; dw = h * ir; dx = x - (dw - w)/2; dy = y; }
+        else { dw = w; dh = w / ir; dx = x; dy = y - (dh - h)/2; }
+        ctx.drawImage(img, dx, dy, dw, dh); ctx.restore();
+      }
+      function loadImg(src){ return new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = reject; img.src = src; }); }
+
+      async function composeTemplate(mode, frames){
+        const canvas = el.workCanvas;
+        const ctx = canvas.getContext('2d');
+
+        if(String(mode) === '1'){
+          const W = 1200, H = 1800; canvas.width = W; canvas.height = H;
+          ctx.fillStyle = '#000'; ctx.fillRect(0,0,W,H);
+          ctx.fillStyle = '#fff'; ctx.font = '700 56px Lora'; ctx.textAlign = 'center'; ctx.fillText('Syamierbooth', W/2, 82);
+          const img = await loadImg(frames[0]);
+          drawRoundedImage(ctx, img, 118, 126, 964, 1560, 38);
+          drawBarcode(ctx, 1140, 192, 42, 260); drawBarcode(ctx, 0, 1140, 42, 260);
+          return { id: uid('archive'), mode: '1', previewDataUrl: canvas.toDataURL('image/png'), createdAt: new Date().toISOString() };
+        }
+
+        const W = 600, H = 1800; canvas.width = W; canvas.height = H;
+        ctx.fillStyle = '#000'; ctx.fillRect(0,0,W,H);
+        const imgs = await Promise.all(frames.map(loadImg));
+        const left = 50, top = 86, gap = 64, fw = 500, fh = 454;
+        imgs.forEach((img, idx) => drawRoundedImage(ctx, img, left, top + idx * (fh + gap), fw, fh, 34));
+        ctx.fillStyle = '#fff'; ctx.font = '700 52px Lora'; ctx.textAlign = 'center'; ctx.fillText('Syamierbooth', W/2, 1712);
+        drawBarcode(ctx, W-20, 176, 20, 250); drawBarcode(ctx, 0, 906, 20, 250);
+        return { id: uid('archive'), mode: '3', previewDataUrl: canvas.toDataURL('image/png'), createdAt: new Date().toISOString() };
+      }
+
+      function savePending(item){ sessionStorage.setItem(STORAGE.pendingFinal, JSON.stringify(item)); }
+      function getPending(){ return json(sessionStorage.getItem(STORAGE.pendingFinal), null); }
+      function showFinal(dataUrl){ el.finalPreview.src = dataUrl; el.finalPreview.classList.remove('hidden'); el.video.classList.add('hidden'); el.cameraPlaceholder.classList.add('hidden'); }
+
+      async function saveArchive(item){
+        const row = {
+          id: item.id,
+          mode: item.mode,
+          preview_data_url: item.previewDataUrl,
+          created_at: item.createdAt,
+          app_scope: 'syamier_photobooth'
+        };
+        if(supabaseEnabled && supabase){
+          const {error} = await supabase.from('archives').insert(row);
+          if(error) throw error;
+          return;
+        }
+        const items = await getArchives();
+        items.unshift({ id: row.id, mode: row.mode, previewDataUrl: row.preview_data_url, createdAt: row.created_at });
+        await setArchivesLocal(items);
+      }
+
+      function downloadDataUrl(name, dataUrl){
+        const a = document.createElement('a'); a.href = dataUrl; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      }
+
+      async function runCaptureFlow(){
+        if(isCapturing) return;
+        const mode = localStorage.getItem(STORAGE.selectedTemplate);
+        if(!mode){ alert('Pilih template terlebih dahulu.'); showScreen('template'); return; }
+        if(!cameraReady){ alert('Kamera belum aktif. Mohon izinkan akses kamera terlebih dahulu.'); return; }
+        isCapturing = true;
+        el.downloadBtn.disabled = true;
+        finalResult = null;
+        try{
+          const total = mode === '1' ? 1 : 3;
+          const frames = [];
+          for(let i=0;i<total;i++){
+            await runCountdown(5, total === 1 ? 'Photo ready' : `Photo ${i+1} of ${total}`);
+            frames.push(captureFrame());
+            await wait(220);
+          }
+          finalResult = await composeTemplate(mode, frames);
+          savePending(finalResult);
+          showFinal(finalResult.previewDataUrl);
+          el.downloadBtn.disabled = false;
+          el.statusOverlay.classList.remove('hidden');
+          el.statusOverlay.textContent = 'Photostrip final siap. Klik Download.';
+          setTimeout(() => el.statusOverlay.classList.add('hidden'), 1500);
+        }catch(err){
+          console.error(err);
+          alert('Terjadi kendala saat capture. Silakan coba lagi.');
+        }finally{ isCapturing = false; }
+      }
+
+      async function handleDownload(){
+        const item = finalResult || getPending();
+        if(!item){ alert('Belum ada hasil final. Tekan Start terlebih dahulu.'); return; }
+        showFinal(item.previewDataUrl);
+        await saveArchive(item);
+        await renderArchive();
+        const fileName = item.mode === '1' ? `syamier-1photo-${Date.now()}.png` : `syamier-3photo-strip-${Date.now()}.png`;
+        downloadDataUrl(fileName, item.previewDataUrl);
+      }
+
+      async function createPrintData(item){
+        if(String(item.mode) === '1') return item.preview_data_url || item.previewDataUrl;
+        const strip = await loadImg(item.preview_data_url || item.previewDataUrl);
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        const W = 1200, H = 1800; canvas.width = W; canvas.height = H;
+        ctx.fillStyle = '#fff'; ctx.fillRect(0,0,W,H);
+        ctx.drawImage(strip, 0, 0, 585, H);
+        ctx.drawImage(strip, 615, 0, 585, H);
+        ctx.strokeStyle = '#b9b9b9'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(600,0); ctx.lineTo(600,H); ctx.stroke();
+        return canvas.toDataURL('image/png');
+      }
+
+      async function handlePrint(){
+        const items = await getArchives();
+        if(!items.length){ alert('Archive masih kosong.'); return; }
+        const current = items[archiveIndex];
+        const dataUrl = await createPrintData(current);
+        const win = window.open('', '_blank');
+        if(!win){ alert('Popup diblokir browser. Izinkan pop-up untuk print.'); return; }
+        win.document.write(`<!DOCTYPE html><html><head><title>Print Photobooth</title><style>html,body{margin:0;padding:0;background:#fff}.wrap{min-height:100vh;display:flex;align-items:center;justify-content:center}img{width:10cm;height:15cm;object-fit:contain}@page{size:10cm 15cm;margin:0}</style></head><body><div class="wrap"><img src="${dataUrl}" alt="Print"></div><script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`);
+        win.document.close();
+      }
+
+      async function openCamera(){ showScreen('camera'); await startCamera(); }
+      function goTemplate(){ stopCamera(); showScreen('template'); }
+
+      el.loginBtn.addEventListener('click', async () => {
+        const email = el.email.value.trim();
+        const password = el.password.value.trim();
+        if(email === APP_CONFIG.VALID_EMAIL && password === APP_CONFIG.VALID_PASSWORD){
+          el.loginError.textContent = 'Memproses login...';
+          try{
+            await createSessionRecord();
+            el.loginError.textContent = '';
+            showScreen('home');
+          }catch(err){
+            console.error(err);
+            el.loginError.textContent = 'Gagal login. Cek koneksi atau konfigurasi.';
+          }
+        }else{
+          el.loginError.textContent = 'Email atau password salah.';
+        }
+      });
+      el.password.addEventListener('keydown', e => { if(e.key === 'Enter') el.loginBtn.click(); });
+
+      el.gotoUI.addEventListener('click', async () => { await verifySessionAlive(); if(!isAuth()) return showScreen('login'); showScreen('template'); });
+      el.gotoControl.addEventListener('click', async () => { await verifySessionAlive(); if(!isAuth()) return showScreen('login'); showScreen('control'); });
+      el.logoutControl.addEventListener('click', () => logoutCurrentDevice(true));
+      el.openActivity.addEventListener('click', async () => { await verifySessionAlive(); if(!isAuth()) return showScreen('login'); showScreen('activity'); renderActivity(); });
+      el.openArchive.addEventListener('click', async () => { await verifySessionAlive(); if(!isAuth()) return showScreen('login'); showScreen('archive'); renderArchive(); });
+      el.backFromActivity.addEventListener('click', () => showScreen('control'));
+      el.backFromArchive.addEventListener('click', () => showScreen('control'));
+      el.backFromTemplate.addEventListener('click', () => showScreen('home'));
+      el.backFromCamera.addEventListener('click', goTemplate);
+      el.archivePrev.addEventListener('click', () => archiveChange(-1));
+      el.archiveNext.addEventListener('click', () => archiveChange(1));
+      el.archiveDelete.addEventListener('click', deleteArchive);
+      el.printArchive.addEventListener('click', handlePrint);
+      el.startBtn.addEventListener('click', runCaptureFlow);
+      el.downloadBtn.addEventListener('click', handleDownload);
+      el.templateButtons.forEach(btn => btn.addEventListener('click', async () => { localStorage.setItem(STORAGE.selectedTemplate, btn.dataset.template); await openCamera(); }));
+
+      window.addEventListener('storage', async () => {
+        await verifySessionAlive();
+        if(screens.activity.classList.contains('active')) await renderActivity();
+        if(screens.archive.classList.contains('active')) await renderArchive();
+      });
+
+      document.addEventListener('visibilitychange', () => { if(!document.hidden) verifySessionAlive(); });
+      window.addEventListener('beforeunload', () => { stopCamera(); });
+      setInterval(verifySessionAlive, 3000);
+
+      (async function init(){
+        await initSupabase();
+        if(isAuth()) showScreen('home');
+        else showScreen('login');
+        await renderArchive();
+      })();
+    })();
+  </script>
+
+  <!--
+    SUPABASE TABLE NOTE (sync-ready):
+    1) device_sessions
+       columns: id uuid default gen_random_uuid() primary key,
+                session_id text unique,
+                device_id text,
+                device_type text,
+                login_time text,
+                place_login text,
+                active boolean default true,
+                created_at timestamptz default now(),
+                app_scope text
+
+    2) archives
+       columns: id text primary key,
+                mode text,
+                preview_data_url text,
+                created_at timestamptz default now(),
+                app_scope text
+  -->
+</body>
+</html>
